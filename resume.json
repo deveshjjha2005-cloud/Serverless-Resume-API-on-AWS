@@ -1,0 +1,38 @@
+{
+  "profile": {
+    "name": "Your Name",
+    "title": "Cloud Engineer",
+    "email": "you@example.com",
+    "location": "Kolhapur, Maharashtra, India",
+    "summary": "Replace this with a short professional summary.",
+    "links": {
+      "github": "https://github.com/your-username",
+      "linkedin": "https://www.linkedin.com/in/your-username"
+    }
+  },
+  "experience": [
+    {
+      "company": "Example Corp",
+      "role": "Cloud Engineer Intern",
+      "startDate": "2025-06",
+      "endDate": "2025-12",
+      "highlights": [
+        "Built and deployed serverless APIs on AWS using Lambda and API Gateway.",
+        "Automated infrastructure provisioning with AWS SAM."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "Example University",
+      "degree": "B.Tech in Computer Science",
+      "startYear": 2022,
+      "endYear": 2026
+    }
+  ],
+  "skills": [
+    { "category": "Cloud", "items": ["AWS Lambda", "API Gateway", "DynamoDB", "CloudFormation"] },
+    { "category": "Languages", "items": ["Python", "JavaScript", "SQL"] },
+    { "category": "Tools", "items": ["Git", "Docker", "Linux"] }
+  ]
+}

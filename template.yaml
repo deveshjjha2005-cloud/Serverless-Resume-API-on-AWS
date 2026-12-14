@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Serverless Resume API - API Gateway (API key + usage plan) -> Lambda -> DynamoDB.
+  Resume data is loaded from src/seed/resume.json into DynamoDB at deploy time.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    Description: API Gateway stage name.
+  ThrottleRateLimit:
+    Type: Number
+    Default: 5
+    Description: Steady-state requests per second allowed by the usage plan.
+  ThrottleBurstLimit:
+    Type: Number
+    Default: 10
+    Description: Maximum burst of requests allowed by the usage plan.
+  DailyQuota:
+    Type: Number
+    Default: 1000
+    Description: Maximum requests per day per API key.
+  DataVersion:
+    Type: String
+    Default: "1"
+    Description: Change this value to re-seed DynamoDB after editing resume.json.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    MemorySize: 128
+    Timeout: 10
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref ResumeTable
+
+Resources:
+  # ---------------------------------------------------------------- DynamoDB
+  # Partition key = resume section, sort key = item id inside that section.
+  ResumeTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: section
+          AttributeType: S
+        - AttributeName: itemId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: section
+          KeyType: HASH
+        - AttributeName: itemId
+          KeyType: RANGE
+
+  # ------------------------------------------------------------- API Gateway
+  ResumeApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref StageName
+      Auth:
+        ApiKeyRequired: true
+        UsagePlan:
+          CreateUsagePlan: PER_API
+          UsagePlanName: !Sub "${AWS::StackName}-usage-plan"
+          Description: Throttling and daily quota for the Resume API.
+          Throttle:
+            RateLimit: !Ref ThrottleRateLimit
+            BurstLimit: !Ref ThrottleBurstLimit
+          Quota:
+            Limit: !Ref DailyQuota
+            Period: DAY
+
+  # ------------------------------------------------------------ API Lambda
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Serves resume sections from DynamoDB.
+      CodeUri: src/api/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ResumeTable
+      Events:
+        GetProfile:
+          Type: Api
+          Properties: { RestApiId: !Ref ResumeApi, Path: /profile, Method: get }
+        GetExperience:
+          Type: Api
+          Properties: { RestApiId: !Ref ResumeApi, Path: /experience, Method: get }
+        GetEducation:
+          Type: Api
+          Properties: { RestApiId: !Ref ResumeApi, Path: /education, Method: get }
+        GetSkills:
+          Type: Api
+          Properties: { RestApiId: !Ref ResumeApi, Path: /skills, Method: get }
+
+  # ------------------------------------------------- Seeder (JSON -> DynamoDB)
+  SeedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: CloudFormation custom resource that loads resume.json into DynamoDB.
+      CodeUri: src/seed/
+      Handler: seed.handler
+      Timeout: 60
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref ResumeTable
+
+  SeedResumeData:
+    Type: Custom::ResumeSeed
+    Properties:
+      ServiceToken: !GetAtt SeedFunction.Arn
+      DataVersion: !Ref DataVersion
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the Resume API.
+    Value: !Sub "https://${ResumeApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+  ApiKeyId:
+    Description: API key ID. Retrieve the value with the command in the README.
+    Value: !Ref ResumeApiApiKey
+  TableName:
+    Description: DynamoDB table holding the resume.
+    Value: !Ref ResumeTable
